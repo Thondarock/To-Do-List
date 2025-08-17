@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>To‑Do Calendar</title>
+  <meta name="description" content="Modern to‑do list with calendar, dark mode, reminders, and local storage (GitHub Pages‑ready)." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='24' fill='%230a0a0a'/%3E%3Cpath d='M38 26h52a12 12 0 0 1 12 12v52a12 12 0 0 1-12 12H38a12 12 0 0 1-12-12V38a12 12 0 0 1 12-12zm8 16a4 4 0 1 0 0 8h36a4 4 0 1 0 0-8H46zm0 22a4 4 0 1 0 0 8h24a4 4 0 1 0 0-8H46z' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <!-- Tailwind CDN (works on GitHub Pages) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Smooth strike-through animation */
+    .strike-through { position: relative; }
+    .strike-through::after {
+      content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px;
+      transform: scaleX(0); transform-origin: left; transition: transform 180ms ease;
+      background: currentColor; opacity: 0.6;
+    }
+    .done .strike-through::after { transform: scaleX(1); }
+    /* Calendar squares */
+    .day-cell { aspect-ratio: 1 / 1; }
+    /* Hide number input spinners */
+    input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; }
+  </style>
+</head>
+<body class="bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 selection:bg-emerald-200/60 transition-colors">
+  <div class="min-h-dvh flex flex-col">
+    <header class="sticky top-0 z-30 backdrop-blur bg-white/80 border-b border-zinc-200 dark:bg-zinc-900/80 dark:border-zinc-800">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
+        <div class="size-9 rounded-xl bg-zinc-900 text-white grid place-items-center dark:bg-zinc-100 dark:text-black">🗓️</div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-semibold">To‑Do Calendar</h1>
+          <p class="text-xs text-zinc-500 dark:text-zinc-400">Day‑wise tasks, calendar navigation, and offline local storage.</p>
+        </div>
+        <div class="ml-auto flex items-center gap-2">
+          <button id="themeBtn" class="px-3 py-2 rounded-xl bg-zinc-900 text-white text-sm hover:bg-zinc-800 dark:bg-zinc-100 dark:text-black" title="Toggle dark mode">🌙</button>
+          <button id="notifBtn" class="px-3 py-2 rounded-xl bg-white border text-sm hover:bg-zinc-50 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-100" title="Enable notifications">🔔</button>
+          <button id="exportBtn" class="px-3 py-2 rounded-xl bg-zinc-900 text-white text-sm hover:bg-zinc-800 dark:bg-zinc-100 dark:text-black">Export</button>
+          <label class="px-3 py-2 rounded-xl bg-white border text-sm hover:bg-zinc-50 transition cursor-pointer dark:bg-zinc-800 dark:text-zinc-100 dark:border-zinc-700">
+            Import <input id="importFile" type="file" accept="application/json" class="hidden">
+          </label>
+          <a href="#" id="helpBtn" class="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-300">Help</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-6xl mx-auto w-full px-4 py-6 grid grid-cols-1 lg:grid-cols-5 gap-6">
+      <!-- Calendar Panel -->
+      <section class="lg:col-span-2">
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2">
+            <button id="prevMonth" class="px-3 py-2 rounded-xl bg-white border hover:bg-zinc-50 dark:bg-zinc-800 dark:border-zinc-700" title="Previous month" aria-label="Previous month">◀</button>
+            <h2 id="monthLabel" class="text-lg font-semibold mx-auto">—</h2>
+            <button id="nextMonth" class="px-3 py-2 rounded-xl bg-white border hover:bg-zinc-50 dark:bg-zinc-800 dark:border-zinc-700" title="Next month" aria-label="Next month">▶</button>
+          </div>
+          <div class="p-4">
+            <div class="grid grid-cols-7 text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-2">
+              <div class="text-center">Sun</div>
+              <div class="text-center">Mon</div>
+              <div class="text-center">Tue</div>
+              <div class="text-center">Wed</div>
+              <div class="text-center">Thu</div>
+              <div class="text-center">Fri</div>
+              <div class="text-center">Sat</div>
+            </div>
+            <div id="calendarGrid" class="grid grid-cols-7 gap-2"></div>
+          </div>
+        </div>
+
+        <div class="mt-4 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 text-sm text-zinc-600 dark:text-zinc-300">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-2"><span class="size-3 rounded-full bg-emerald-500"></span> Has completed</span>
+            <span class="inline-flex items-center gap-2"><span class="size-3 rounded-full bg-rose-500"></span> Has pending</span>
+            <span class="inline-flex items-center gap-2"><span class="size-3 rounded-full bg-zinc-300"></span> No tasks</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tasks Panel -->
+      <section class="lg:col-span-3 space-y-4">
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-3">
+            <h2 class="text-lg font-semibold">Tasks for <span id="selectedDateLabel" class="font-mono"></span></h2>
+            <div class="ml-auto flex items-center gap-2">
+              <button id="todayBtn" class="px-3 py-2 rounded-xl bg-white border hover:bg-zinc-50 dark:bg-zinc-800 dark:border-zinc-700" title="Jump to today">Today</button>
+              <button id="clearDoneBtn" class="px-3 py-2 rounded-xl bg-white border hover:bg-zinc-50 dark:bg-zinc-800 dark:border-zinc-700" title="Remove completed">Clear Done</button>
+            </div>
+          </div>
+          <div class="p-4">
+            <form id="addForm" class="flex flex-col sm:flex-row gap-2">
+              <input id="taskInput" class="flex-1 px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-400 dark:bg-zinc-800 dark:border-zinc-700" placeholder="Add a task… (press Enter)" />
+              <input id="timeInput" type="time" class="px-3 py-3 rounded-xl border dark:bg-zinc-800 dark:border-zinc-700" title="Reminder time (optional)">
+              <button class="px-4 py-3 rounded-xl bg-emerald-600 text-white hover:bg-emerald-500">Add</button>
+            </form>
+            <div class="flex items-center gap-3 mt-3 text-sm">
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="sortPendingFirst" type="checkbox" class="size-4"> <span>Show pending first</span></label>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="showCompleted" type="checkbox" class="size-4" checked> <span>Show completed</span></label>
+            </div>
+            <ul id="taskList" class="mt-4 space-y-2"></ul>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 grid sm:grid-cols-3 gap-3 text-sm">
+          <div class="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 border dark:border-zinc-700 text-center">
+            <div class="text-2xl font-semibold" id="countTotal">0</div>
+            <div class="text-zinc-500 dark:text-zinc-400">Total</div>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border dark:border-zinc-700 text-center">
+            <div class="text-2xl font-semibold" id="countDone">0</div>
+            <div class="text-emerald-700 dark:text-emerald-400">Completed</div>
+          </div>
+          <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border dark:border-zinc-700 text-center">
+            <div class="text-2xl font-semibold" id="countPending">0</div>
+            <div class="text-rose-700 dark:text-rose-400">Pending</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="py-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+      <p>Data is stored locally in your browser using <span class="font-semibold">localStorage</span>. Export/Import for backups. GitHub Pages‑ready single file.</p>
+    </footer>
+  </div>
+
+  <dialog id="helpDialog" class="rounded-2xl p-0 border max-w-lg w-[92vw] dark:border-zinc-700">
+    <form method="dialog" class="bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden">
+      <div class="p-4 border-b font-semibold dark:border-zinc-800">Help</div>
+      <div class="p-4 space-y-3 text-sm text-zinc-600 dark:text-zinc-300">
+        <p><strong>Add tasks:</strong> Pick a date on the calendar, type your task, optionally set a <em>time</em> for notifications, and press <em>Enter</em>.</p>
+        <p><strong>Colors:</strong> <span class="text-emerald-600">Green</span> = done (with strike‑through). <span class="text-rose-600">Red</span> = pending.</p>
+        <p><strong>Notifications:</strong> Click the <em>🔔</em> button to grant permission. Reminders fire on the task date at the specified time while the page is open.</p>
+        <p><strong>GitHub Pages:</strong> Save this file as <code>index.html</code> in your repo root.</p>
+      </div>
+      <div class="p-3 border-t bg-zinc-50 dark:bg-zinc-800 dark:border-zinc-800 flex justify-end">
+        <button class="px-3 py-2 rounded-xl bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+  ;(() => {
+    const STORAGE_KEY = 'todoCalendarDataV3';
+    const THEME_KEY = 'todoTheme';
+    const NOTIFY_SEEN_KEY = 'todoNotifiedIdsV1'; // track which reminders already fired
+
+    // Utilities
+    const pad = n => String(n).padStart(2, '0');
+    const ymd = (date) => {
+      const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    };
+
+    // State
+    const state = {
+      selected: ymd(new Date()),
+      viewYear: new Date().getFullYear(),
+      viewMonth: new Date().getMonth(),
+      data: load(),
+      notified: loadNotified()
+    };
+
+    // DOM refs
+    const monthLabel = document.getElementById('monthLabel');
+    const calendarGrid = document.getElementById('calendarGrid');
+    const selectedDateLabel = document.getElementById('selectedDateLabel');
+    const taskList = document.getElementById('taskList');
+    const taskInput = document.getElementById('taskInput');
+    const timeInput = document.getElementById('timeInput');
+    const addForm = document.getElementById('addForm');
+    const clearDoneBtn = document.getElementById('clearDoneBtn');
+    const todayBtn = document.getElementById('todayBtn');
+    const sortPendingFirst = document.getElementById('sortPendingFirst');
+    const showCompleted = document.getElementById('showCompleted');
+    const helpBtn = document.getElementById('helpBtn');
+    const helpDialog = document.getElementById('helpDialog');
+    const themeBtn = document.getElementById('themeBtn');
+    const notifBtn = document.getElementById('notifBtn');
+
+    const countTotal = document.getElementById('countTotal');
+    const countDone = document.getElementById('countDone');
+    const countPending = document.getElementById('countPending');
+
+    // Load/Save
+    function load(){ try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; } }
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); }
+
+    function loadNotified(){ try { return JSON.parse(localStorage.getItem(NOTIFY_SEEN_KEY)) || {}; } catch { return {}; } }
+    function saveNotified(){ localStorage.setItem(NOTIFY_SEEN_KEY, JSON.stringify(state.notified)); }
+
+    // THEME
+    function applyTheme(){
+      const t = localStorage.getItem(THEME_KEY) || 'light';
+      if (t === 'dark') document.documentElement.classList.add('dark');
+      else document.documentElement.classList.remove('dark');
+    }
+    applyTheme();
+    themeBtn.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+    });
+
+    // Calendar rendering
+    function renderCalendar(){
+      const year = state.viewYear, month = state.viewMonth; // 0-11
+      const first = new Date(year, month, 1);
+      const startDay = first.getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const prevDays = new Date(year, month, 0).getDate();
+
+      monthLabel.textContent = first.toLocaleString(undefined, { month: 'long', year: 'numeric' });
+      calendarGrid.innerHTML = '';
+
+      const totalCells = 42; // 6 weeks * 7 days
+      for (let i = 0; i < totalCells; i++){
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'day-cell rounded-xl border bg-white hover:bg-zinc-50 transition p-2 flex flex-col items-center justify-between relative dark:bg-zinc-900 dark:border-zinc-800 dark:hover:bg-zinc-800';
+
+        let dayNum, cellDate;
+        if (i < startDay){
+          dayNum = prevDays - (startDay - 1 - i);
+          cellDate = new Date(year, month - 1, dayNum);
+          cell.classList.add('opacity-40');
+        } else if (i >= startDay + daysInMonth){
+          dayNum = i - (startDay + daysInMonth) + 1;
+          cellDate = new Date(year, month + 1, dayNum);
+          cell.classList.add('opacity-40');
+        } else {
+          dayNum = i - startDay + 1;
+          cellDate = new Date(year, month, dayNum);
+        }
+
+        const key = ymd(cellDate);
+        const list = state.data[key] || [];
+        const anyDone = list.some(t => t.done);
+        const anyPending = list.some(t => !t.done);
+
+        const label = document.createElement('div');
+        label.className = 'text-sm font-medium';
+        label.textContent = dayNum;
+
+        const dot = document.createElement('div');
+        dot.className = 'size-2 rounded-full';
+        if (list.length === 0) dot.classList.add('bg-zinc-300');
+        else if (anyPending) dot.classList.add('bg-rose-500');
+        else if (anyDone) dot.classList.add('bg-emerald-500');
+        else dot.classList.add('bg-zinc-300');
+
+        // Today ring
+        const todayKey = ymd(new Date());
+        if (key === todayKey){
+          const ring = document.createElement('div');
+          ring.className = 'absolute inset-1 rounded-xl ring-2 ring-emerald-400 pointer-events-none';
+          cell.appendChild(ring);
+        }
+        // Selected border
+        if (key === state.selected){
+          cell.classList.add('border-emerald-400', 'ring-1', 'ring-emerald-300');
+        }
+
+        const bottom = document.createElement('div');
+        bottom.className = 'mt-auto';
+        bottom.appendChild(dot);
+
+        cell.appendChild(label);
+        cell.appendChild(bottom);
+
+        cell.addEventListener('click', () => {
+          state.selected = key;
+          state.viewYear = cellDate.getFullYear();
+          state.viewMonth = cellDate.getMonth();
+          renderAll();
+        });
+
+        calendarGrid.appendChild(cell);
+      }
+    }
+
+    // Tasks rendering
+    function renderTasks(){
+      const key = state.selected;
+      selectedDateLabel.textContent = key;
+      const tasks = (state.data[key] || []).slice();
+
+      const includeCompleted = showCompleted.checked;
+      let filtered = tasks.filter(t => includeCompleted ? true : !t.done);
+
+      if (sortPendingFirst.checked){
+        filtered.sort((a,b) => (a.done === b.done) ? a.createdAt - b.createdAt : (a.done ? 1 : -1));
+      } else {
+        filtered.sort((a,b) => a.createdAt - b.createdAt);
+      }
+
+      taskList.innerHTML = '';
+
+      filtered.forEach(task => {
+        const li = document.createElement('li');
+        li.className = 'group flex items-center gap-3 p-3 border rounded-xl bg-white dark:bg-zinc-900 dark:border-zinc-800';
+        if (task.done) li.classList.add('done');
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = task.done;
+        cb.className = 'size-5 accent-emerald-600';
+        cb.addEventListener('change', () => {
+          // Persist using original date key (not current selected, to be safe)
+          task.done = cb.checked;
+          persistTaskForDate(key, task);
+          renderAll();
+        });
+
+        const text = document.createElement('div');
+        text.className = 'flex-1 strike-through';
+        let label = task.text;
+        if (task.time) label += `  ⏰ ${task.time}`;
+        text.textContent = label;
+        text.title = task.text;
+        if (task.done){ text.classList.add('text-emerald-600'); }
+        else { text.classList.add('text-rose-600'); }
+
+        const actions = document.createElement('div');
+        actions.className = 'flex items-center gap-2 opacity-0 group-hover:opacity-100 transition';
+
+        const editBtn = document.createElement('button');
+        editBtn.className = 'px-2 py-1 rounded-lg border hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', () => {
+          const newText = prompt('Edit task', task.text);
+          if (newText !== null){
+            const trimmed = newText.trim();
+            if (trimmed){
+              task.text = trimmed;
+              // Optional edit time
+              const newTime = prompt('Edit reminder time (HH:MM), or leave empty', task.time || '');
+              if (newTime !== null){
+                const t = newTime.trim();
+                task.time = t || undefined;
+                // Reset notified flag so it can alert again for changed time
+                if (task.id) delete state.notified[task.id];
+                saveNotified();
+              }
+              persistTaskForDate(key, task);
+              renderAll();
+            }
+          }
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'px-2 py-1 rounded-lg border hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs text-rose-700';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => {
+          if (confirm('Delete this task?')){
+            removeTaskForDate(key, task.id);
+            // Also forget any notified flag
+            if (task.id) delete state.notified[task.id];
+            saveNotified();
+            renderAll();
+          }
+        });
+
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+
+        li.appendChild(cb);
+        li.appendChild(text);
+        li.appendChild(actions);
+
+        taskList.appendChild(li);
+      });
+
+      // Counters
+      const total = (state.data[key] || []).length;
+      const done = (state.data[key] || []).filter(t => t.done).length;
+      countTotal.textContent = total;
+      countDone.textContent = done;
+      countPending.textContent = total - done;
+    }
+
+    // CRUD helpers (date‑safe)
+    function persistTaskForDate(dateKey, task){
+      const list = (state.data[dateKey] || []).slice();
+      const idx = list.findIndex(t => t.id === task.id);
+      if (idx !== -1) list[idx] = task; else list.push(task);
+      state.data[dateKey] = list;
+      save();
+    }
+
+    function removeTaskForDate(dateKey, id){
+      const list = state.data[dateKey] || [];
+      state.data[dateKey] = list.filter(t => t.id !== id);
+      save();
+    }
+
+    function addTask(text, time){
+      const task = { id: crypto.randomUUID(), text, done: false, createdAt: Date.now() };
+      if (time) task.time = time; // HH:MM 24h, local time
+      persistTaskForDate(state.selected, task);
+    }
+
+    function clearDone(dateKey){
+      const list = state.data[dateKey] || [];
+      state.data[dateKey] = list.filter(t => !t.done);
+      save();
+    }
+
+    // Event wiring
+    document.getElementById('prevMonth').addEventListener('click', () => {
+      const d = new Date(state.viewYear, state.viewMonth - 1, 1);
+      state.viewYear = d.getFullYear();
+      state.viewMonth = d.getMonth();
+      renderAll();
+    });
+
+    document.getElementById('nextMonth').addEventListener('click', () => {
+      const d = new Date(state.viewYear, state.viewMonth + 1, 1);
+      state.viewYear = d.getFullYear();
+      state.viewMonth = d.getMonth();
+      renderAll();
+    });
+
+    addForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const text = taskInput.value.trim();
+      const time = (timeInput.value || '').trim();
+      if (!text) return;
+      addTask(text, time || undefined);
+      taskInput.value = '';
+      timeInput.value = '';
+      renderAll();
+    });
+
+    clearDoneBtn.addEventListener('click', () => { clearDone(state.selected); renderAll(); });
+
+    todayBtn.addEventListener('click', () => {
+      const now = new Date();
+      state.selected = ymd(now);
+      state.viewYear = now.getFullYear();
+      state.viewMonth = now.getMonth();
+      renderAll();
+    });
+
+    sortPendingFirst.addEventListener('change', renderTasks);
+    showCompleted.addEventListener('change', renderTasks);
+
+    helpBtn.addEventListener('click', (e) => { e.preventDefault(); helpDialog.showModal(); });
+
+    // Export/Import
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'todo-calendar-backup.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('importFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const obj = JSON.parse(reader.result);
+          if (obj && typeof obj === 'object'){
+            state.data = obj;
+            save();
+            renderAll();
+          }
+        } catch (err) { alert('Invalid JSON'); }
+      };
+      reader.readAsText(file);
+    });
+
+    // Notifications: manual permission + minute checks for today
+    function requestNotif(){
+      if (!('Notification' in window)) { alert('Notifications are not supported in this browser.'); return; }
+      if (Notification.permission === 'granted') { alert('Notifications already enabled.'); return; }
+      Notification.requestPermission().then(res => {
+        if (res !== 'granted') alert('Notifications permission denied. You can enable later in browser settings.');
+      });
+    }
+
+    notifBtn.addEventListener('click', requestNotif);
+
+    function maybeNotify(){
+      if (!('Notification' in window)) return;
+      if (Notification.permission !== 'granted') return;
+
+      const now = new Date();
+      const key = ymd(now); // only today
+      const list = state.data[key] || [];
+      const hh = now.getHours();
+      const mm = now.getMinutes();
+
+      list.forEach(task => {
+        if (task.done) return;
+        if (!task.time) return;
+        if (state.notified[task.id]) return; // already shown
+        const [th, tm] = task.time.split(':').map(Number);
+        if (Number.isInteger(th) && Number.isInteger(tm)){
+          // fire when time is reached or passed
+          if (hh > th || (hh === th && mm >= tm)){
+            try {
+              new Notification('Reminder', { body: task.text });
+              state.notified[task.id] = true;
+              saveNotified();
+            } catch {}
+          }
+        }
+      });
+    }
+
+    // Check every 30s
+    setInterval(maybeNotify, 30000);
+    // Also check once on load
+    maybeNotify();
+
+    function renderAll(){
+      renderCalendar();
+      renderTasks();
+    }
+
+    // First render
+    renderAll();
+  })();
+  </script>
+
+  <!--
+  =============================
+  GITHUB PAGES QUICK START
+  =============================
+  1) Create a repository (public or private).
+  2) Add this file as `index.html` at the repo root.
+  3) Commit & push. In repo settings → Pages → set Source to `main` (or `master`) branch, `/root`.
+  4) Wait for Pages to build. Open the URL shown in the Pages section.
+  5) Your tasks are saved in the browser's localStorage on each device.
+  -->
+</body>
+</html>
